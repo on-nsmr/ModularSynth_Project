@@ -17,7 +17,7 @@ canvas{max-width:100%;height:auto}.files{display:flex;flex-wrap:wrap;gap:8px;mar
 #knobs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0;text-align:center;font-size:12px}
 .knob{width:76px;height:76px;margin:0 auto 6px;border-radius:50%;border:5px solid #8b949e;background:#d5d9de;position:relative;cursor:ns-resize;touch-action:none}
 .knob::after{content:"";position:absolute;left:calc(50% - 3px);top:3px;width:6px;height:30px;background:#111;border-radius:3px}
-.module{position:relative;width:237px;height:758px;background:#3b3b3b;zoom:1.0;margin:0 auto 12px}.module>i{position:absolute}.module canvas{position:absolute;border:0}
+.module{position:relative;width:237px;height:758px;background:#3b3b3b;zoom:1.5;margin:0 auto 12px}.module>i{position:absolute}.module canvas{position:absolute;border:0}
 .module .sw{display:contents}.module .sw button{position:absolute;left:181px;width:34px;height:34px;padding:0;border:8px solid #ccc;border-radius:5px;background:#333;font-size:0}
 .module .sw button.on{background:#2f9bff}.module .sw button::after{content:attr(data-label);position:absolute;top:27px;left:-17px;width:52px;font:8px system-ui;color:#fff;background:#000a}
 .module .sw button:nth-child(1){top:116px}.module .sw button:nth-child(2){top:187px}.module .sw button:nth-child(3){top:264px}.module .sw button:nth-child(4){top:336px}
@@ -25,6 +25,12 @@ canvas{max-width:100%;height:auto}.files{display:flex;flex-wrap:wrap;gap:8px;mar
 .slot:nth-child(1){left:7px;top:430px}.slot:nth-child(2){left:126px;top:430px}.slot:nth-child(3){left:7px;top:536px}.slot:nth-child(4){left:126px;top:536px}
 .slot .knob{background:#eef1f4}.module .slot .knob::after{left:calc(50% - 4px);top:0;width:8px;height:31px;background:#111;border-radius:2px}
 .slot b{display:block;font-size:11px;color:#fff}
+body{height:100dvh;overflow:hidden;grid-template:minmax(0,1fr) 140px auto/auto minmax(0,1fr)}
+#panel{grid-column:1;grid-row:1/4;padding:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.module{margin:0;flex:none}#editor{grid-column:2;grid-row:1}#log{grid-column:2;grid-row:2}
+#bar{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;background:#232a35;color:#e8edf2;font-size:12px}
+#bar #run{width:auto;margin:0;padding:8px 16px;font-size:14px}#bar .files{margin:0}#bar label,#bar p{margin:0}
+@media(max-width:800px){body{display:block;height:auto;overflow:auto}#panel{height:100dvh}}
 </style>
 <div id="panel"><button id="run">保存して実行 (Ctrl/⌘+S)</button><div class="files"><button id="download">.ino をダウンロード</button><button id="open">ファイルを開く</button><button id="reset">サンプルに戻す</button><input type="file" id="file" accept=".ino,.cpp,.txt" hidden></div><div class="module"><i style="left:19px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:19px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:0px;top:60px;width:235px;height:354px;background:#14171d;border:1px solid #666"></i><i style="left:30px;top:80px;width:105px;height:122px;background:#333;border-radius:10px"></i><i style="left:55px;top:60px;width:54px;height:52px;background:#bbb;border-radius:6px"></i><i style="left:45px;top:120px;width:76px;height:64px;background:#fff"></i><i style="left:13px;top:223px;width:150px;height:151px;background:#00108f"></i><i style="left:13px;top:248px;width:150px;height:101px;background:#333"></i><i style="left:35px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><i style="left:153px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><canvas width="128" height="64" style="left:18px;top:263px;width:140px;height:70px;"></canvas><div class="sw"></div><div id="knobs"></div></div>
 <label><input type="checkbox" id="latch"> FN を押したままにする</label>
@@ -112,4 +118,14 @@ require(['vs/editor/editor.main'],async()=>{
   editor=monaco.editor.create($('#editor'),{value:saved||await sample(),language:'cpp',automaticLayout:true});
   editor.onDidChangeModelContent(save);
 });
+// 操作ボタンをコンソールの下へ移し、デバイスを画面いっぱいに表示する
+const bar=document.createElement('div');bar.id='bar';
+bar.append($('#run'),$('.files'),$('#latch').closest('label'),$('#panel p'));
+document.body.append(bar);
+function fit(){
+  const narrow=innerWidth<=800;
+  const z=Math.min((innerHeight-16)/758,(innerWidth*(narrow?1:0.5)-16)/237);
+  $('.module').style.zoom=z;
+}
+addEventListener('resize',fit);fit();
 </script></html>
