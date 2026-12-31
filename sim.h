@@ -97,3 +97,49 @@ inline float mtof(float m) { return 440.0f * powf(2.0f, (m - 69.0f) / 12.0f); }
 // mozzi_pgmspace の代役(PCではフラッシュとRAMの区別がない)
 #define CONSTTABLE_STORAGE(T) const T
 #define FLASH_OR_RAM_READ
+
+// Mozzi の ADSR の代役(next() を呼ぶ回数で時間が進む。戻り値は 0〜255)
+template <unsigned int CTRL_RATE, unsigned int LERP_RATE> struct ADSR {
+  float level = 0, from = 0, lv[4] = {0, 0, 0, 0};
+  uint32_t ms[4] = {0, 0, 0, 0}, pos = 0;
+  int stage = 4; // 0:A 1:D 2:S 3:R 4:停止
+  void setAttackLevel(int v) { lv[0] = v; }
+  void setDecayLevel(int v) { lv[1] = v; }
+  void setSustainLevel(int v) { lv[2] = v; }
+  void setReleaseLevel(int v) { lv[3] = v; }
+  void setADLevels(int a, int d) { lv[0] = a; lv[1] = lv[2] = d; lv[3] = 0; }
+  void setLevels(int a, int d, int s, int r) { lv[0] = a; lv[1] = d; lv[2] = s; lv[3] = r; }
+  void setAttackTime(uint32_t t) { ms[0] = t; }
+  void setDecayTime(uint32_t t) { ms[1] = t; }
+  void setSustainTime(uint32_t t) { ms[2] = t; }
+  void setReleaseTime(uint32_t t) { ms[3] = t; }
+  void setTimes(uint32_t a, uint32_t d, uint32_t s, uint32_t r) { ms[0] = a; ms[1] = d; ms[2] = s; ms[3] = r; }
+  void noteOn(bool reset = false) { if (reset) level = 0; from = level; pos = 0; stage = 0; }
+  void noteOff() { from = level; pos = 0; stage = 3; }
+  void update() {}
+  bool playing() { return stage < 4; }
+  uint8_t next() {
+    while (stage < 4) {
+      uint32_t len = (uint64_t)ms[stage] * LERP_RATE / 1000;
+      if (pos < len) { level = from + (lv[stage] - from) * ++pos / len; break; }
+      level = from = lv[stage]; pos = 0; stage++;
+    }
+    return (uint8_t)level;
+  }
+};
+
+// Mozzi の ResonantFilter の代役(8bit 版)
+enum filter_types { LOWPASS, BANDPASS, HIGHPASS, NOTCH };
+template <int TYPE, class SU = uint8_t> struct ResonantFilter {
+  int f = 0, q = 0, fb = 0, b0 = 0, b1 = 0;
+  void feedback() { fb = q + ((q * (255 - f)) >> 8); }
+  void setCutoffFreq(int c) { f = c; feedback(); }
+  void setResonance(int r) { q = r; feedback(); }
+  void setCutoffFreqAndResonance(int c, int r) { f = c; q = r; feedback(); }
+  int next(int in) {
+    b0 += ((int64_t)f * ((in - b0) + (((int64_t)fb * (b0 - b1)) >> 8))) >> 8;
+    b1 += ((int64_t)f * (b0 - b1)) >> 8;
+    return TYPE == LOWPASS ? b1 : TYPE == HIGHPASS ? in - b0 : TYPE == BANDPASS ? b0 - b1 : in - b0 + b1;
+  }
+};
+typedef ResonantFilter<LOWPASS> LowPassFilter;
