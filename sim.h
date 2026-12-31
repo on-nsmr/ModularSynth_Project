@@ -143,3 +143,16 @@ template <int TYPE, class SU = uint8_t> struct ResonantFilter {
   }
 };
 typedef ResonantFilter<LOWPASS> LowPassFilter;
+
+// Arduino 標準の関数
+#include <algorithm>
+using std::min;
+using std::max;
+#define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+#define PI 3.14159265358979323846
+#define bitRead(v, b) (((v) >> (b)) & 1)
+inline long random(long n) { return n > 0 ? rand() % n : 0; }
+inline long random(long a, long b) { return b > a ? a + rand() % (b - a) : a; }
+inline void randomSeed(unsigned long s) { srand(s); }
+inline int analogRead(int p) { return g_adc[p]; }
+inline void digitalWrite(int, int) {}
