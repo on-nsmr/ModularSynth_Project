@@ -235,7 +235,7 @@ void updateControl() {
 
   //if (btnDens.pressed) {
     //densLevel[selVoice] = (densLevel[selVoice] + 1) % DENS_LEVELS;
-  }
+  //}
 
   // --- ノブ処理 ---
   int a0 = mozziAnalogRead<10>(TempoPin);
