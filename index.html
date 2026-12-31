@@ -49,7 +49,7 @@ input[type=checkbox]{accent-color:#ff5a1f}
 .module .sw button.on{background:radial-gradient(circle,#ff5a1f 0 8px,#000 9px,#777 10px,#0000 11px),linear-gradient(135deg,#f2f2f2,#9c9ea0)}
 .module .sw button{overflow:visible}.module .sw button::after{box-sizing:border-box;left:50%;top:37px;transform:translateX(-50%);width:58px;text-align:center;white-space:nowrap;line-height:11px;background:none}
 </style>
-<div id="panel"><button id="run">保存して実行 (Ctrl/⌘+S)</button><div class="files"><button id="download">.ino をダウンロード</button><button id="open">ファイルを開く</button><button id="reset">サンプルに戻す</button><input type="file" id="file" accept=".ino,.cpp,.txt" hidden></div><div class="module"><i style="left:19px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:19px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:0px;top:60px;width:235px;height:354px;background:#14171d;border:1px solid #666"></i><i style="left:30px;top:80px;width:105px;height:122px;background:#333;border-radius:10px"></i><i style="left:55px;top:60px;width:54px;height:52px;background:#bbb;border-radius:6px"></i><i style="left:45px;top:120px;width:76px;height:64px;background:#fff"></i><i style="left:13px;top:223px;width:150px;height:151px;background:#00108f"></i><i style="left:13px;top:248px;width:150px;height:101px;background:#333"></i><i style="left:35px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><i style="left:153px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><canvas width="128" height="64" style="left:18px;top:263px;width:140px;height:70px;"></canvas><div class="sw"></div><div id="knobs"></div></div>
+<div id="panel"><button id="run">保存して実行 (Ctrl/⌘+S)</button><div class="files"><select id="sketch" aria-label="スケッチを選ぶ"></select><button id="download">.ino をダウンロード</button><button id="open">ファイルを開く</button><button id="reset">サンプルに戻す</button><input type="file" id="file" accept=".ino,.cpp,.txt" hidden></div><div class="module"><i style="left:19px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:19px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:0px;top:60px;width:235px;height:354px;background:#14171d;border:1px solid #666"></i><i style="left:30px;top:80px;width:105px;height:122px;background:#333;border-radius:10px"></i><i style="left:55px;top:60px;width:54px;height:52px;background:#bbb;border-radius:6px"></i><i style="left:45px;top:120px;width:76px;height:64px;background:#fff"></i><i style="left:13px;top:223px;width:150px;height:151px;background:#00108f"></i><i style="left:13px;top:248px;width:150px;height:101px;background:#333"></i><i style="left:35px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><i style="left:153px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><canvas width="128" height="64" style="left:18px;top:263px;width:140px;height:70px;"></canvas><div class="sw"></div><div id="knobs"></div></div>
 <label><input type="checkbox" id="latch"> FN を押したままにする</label>
 <p>エディタの外では、キー 1〜4 でもボタンを押せます。</p></div>
 <div id="editor"></div><pre id="log">「保存して実行」を押すと始まります。</pre>
@@ -59,19 +59,42 @@ const $=s=>document.querySelector(s), log=t=>$('#log').textContent=t;
 const ctx2d=$('canvas').getContext('2d');
 let editor,sim,audio,node,busy=false;
 const worker=new Worker('worker.js?v='+Date.now(),{type:'module'}), KEY='drumsim-code';
-const sample=()=>fetch('drum_proto.ino').then(r=>r.text());
-const save=()=>{try{localStorage.setItem(KEY,editor.getValue())}catch{}};
-const compile=code=>new Promise((ok,ng)=>{worker.onmessage=e=>ok(e.data);worker.onerror=()=>ng('コンパイラを読み込めません。ネット接続を確認して再読み込みしてください。');worker.postMessage(code)});
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
+let current='drum_proto.ino', bundled=[];
+const opened=()=>{try{return JSON.parse(store('drumsim-opened'))||[]}catch{return[]}};
+const sample=()=>fetch(current,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(current+' がありません');return r.text()});
+const save=()=>store(KEY+':'+current,editor.getValue());
+function addOption(n){if(![...$('#sketch').options].some(o=>o.value===n))$('#sketch').add(new Option(n,n))}
+async function select(name){
+  current=name;store('drumsim-current',name);$('#sketch').value=name;
+  try{editor.setValue(store(KEY+':'+name)??await sample())}catch(e){editor.setValue('');log(e.message)}
+}
+async function initSketches(){
+  try{bundled=await (await fetch('sketches.json',{cache:'no-store'})).json()}catch{bundled=['drum_proto.ino']}
+  const old=store(KEY), OLD='前回のコード.ino';
+  if(old&&!opened().length){store(KEY+':'+OLD,old);store('drumsim-opened',JSON.stringify([OLD]))}
+  [...bundled,...opened()].forEach(addOption);
+  const last=store('drumsim-current');
+  await select([...$('#sketch').options].some(o=>o.value===last)?last:bundled[0]);
+}
+$('#sketch').onchange=e=>select(e.target.value);
+const compile=code=>new Promise((ok,ng)=>{worker.onmessage=e=>ok(e.data);worker.onerror=()=>ng('コンパイラを読み込めません。ネット接続を確認して再読み込みしてください。');worker.postMessage({code,name:current})});
 async function start(bytes){
   const stub=new Proxy({},{get:()=>()=>0});
   const {instance}=await WebAssembly.instantiate(bytes,{wasi_snapshot_preview1:stub});
   const x=instance.exports; x._initialize?.();
   return {x, u8:()=>new Uint8Array(x.memory.buffer), f32:()=>new Float32Array(x.memory.buffer)};
 }
-$('#download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([editor.getValue()]));a.download='drum_proto.ino';a.click()};
+$('#download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([editor.getValue()]));a.download=current;a.click()};
 $('#open').onclick=()=>$('#file').click();
-$('#file').onchange=async e=>{const f=e.target.files[0];if(f&&confirm('今のコードを置き換えますか？'))editor.setValue(await f.text());e.target.value=''};
-$('#reset').onclick=async()=>{if(confirm('編集内容を消してサンプルに戻しますか？'))editor.setValue(await sample())};
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f||(store(KEY+':'+f.name)!==null&&!confirm(f.name+' の保存内容を置き換えますか？')))return;
+  store(KEY+':'+f.name,await f.text());
+  if(!bundled.includes(f.name))store('drumsim-opened',JSON.stringify([...new Set([...opened(),f.name])]));
+  addOption(f.name);select(f.name);
+};
+$('#reset').onclick=async()=>{if(confirm('編集内容を消してサンプルに戻しますか？'))editor.setValue(await sample().catch(x=>{log(x.message);return editor.getValue()}))};
 const knobs=[512,0,0], sw=['FN D10','DENSITY D9','PATTERN D8','VOICE D7'];
 let volume=800, gain;
 function knob(label,value,change){
@@ -131,9 +154,9 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.prevent
 })();
 require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
 require(['vs/editor/editor.main'],async()=>{
-  let saved;try{saved=localStorage.getItem(KEY)}catch{}
   monaco.editor.defineTheme('ep',{base:'vs-dark',inherit:true,rules:[],colors:{'editor.background':'#1b1b1b'}});
-  editor=monaco.editor.create($('#editor'),{value:saved||await sample(),language:'cpp',theme:'ep',automaticLayout:true});
+  editor=monaco.editor.create($('#editor'),{value:'',language:'cpp',theme:'ep',automaticLayout:true});
+  await initSketches();
   editor.onDidChangeModelContent(save);
 });
 // 操作ボタンをコンソールの下へ移し、デバイスを画面いっぱいに表示する
