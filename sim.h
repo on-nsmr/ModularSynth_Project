@@ -93,3 +93,7 @@ struct EventDelay {
 
 // mozzi_midi の代役
 inline float mtof(float m) { return 440.0f * powf(2.0f, (m - 69.0f) / 12.0f); }
+
+// mozzi_pgmspace の代役(PCではフラッシュとRAMの区別がない)
+#define CONSTTABLE_STORAGE(T) const T
+#define FLASH_OR_RAM_READ

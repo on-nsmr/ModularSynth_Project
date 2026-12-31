@@ -1,6 +1,6 @@
 // ブラウザ内の Clang でコンパイルする(画面や音を止めないよう Worker で実行)
 import { runClang } from 'https://cdn.jsdelivr.net/npm/@yowasp/clang@22.0.0-git20695-13/gen/bundle.js';
-const HEADERS = ['Mozzi.h', 'EventDelay.h', 'mozzi_midi.h', 'Oscil.h', 'mozzi_rand.h', 'SPI.h', 'Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'];
+const HEADERS = ['mozzi_pgmspace.h', 'Arduino.h', 'Mozzi.h', 'EventDelay.h', 'mozzi_midi.h', 'Oscil.h', 'mozzi_rand.h', 'SPI.h', 'Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'];
 const FONT = 'https://cdn.jsdelivr.net/gh/adafruit/Adafruit-GFX-Library@1.11.9/glcdfont.c';
 const FUNC = /^((?:static\s+)?(?:inline\s+)?(?:void|int|bool|byte|float|long|char|uint\d+_t|AudioOutput)\s+\w+\s*\([^;{)]*\))\s*\{/gm;
 const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' を読み込めません'); return r.text(); };
@@ -29,6 +29,7 @@ onmessage = async ({ data: code }) => {
     // #include "..." の自作ヘッダは、index.html と同じフォルダから読み込む
     const local = {};
     for (const [, name] of code.matchAll(/^\s*#include\s+"([\w-]+\.h)"/gm)) {
+      if (name in base) continue;
       const r = await fetch(name, { cache: 'no-store' });
       if (!r.ok) throw new Error(name + ' がありません。index.html と同じフォルダにアップロードしてください。');
       local[name] = await r.text();
