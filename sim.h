@@ -46,6 +46,7 @@ template <int CELLS, int RATE> struct Oscil {
   void setFreq(float f) { inc = (uint32_t)(f * CELLS * 65536.0f / RATE); }
   void setFreq(int f) { setFreq((float)f); }
   void setPhase(uint32_t p) { ph = p << 16; }
+  void setTable(const int8_t *d) { t = d; }
   int8_t next() { ph += inc; return t[(ph >> 16) & (CELLS - 1)]; }
 };
 
@@ -79,3 +80,16 @@ struct Adafruit_SSD1306 {
   template <class T> void print(T v) { print(std::to_string(v).c_str()); }
   template <class T> void println(T v) { print(v); print('\n'); }
 };
+
+// Mozzi の EventDelay の代役(時間はシミュレータの音声サンプル数で進む)
+struct EventDelay {
+  uint32_t dur = 0, begun = 0;
+  EventDelay(uint32_t ms = 0) : dur(ms) {}
+  void set(uint32_t ms) { dur = ms; }
+  void start() { begun = millis(); }
+  void start(uint32_t ms) { set(ms); start(); }
+  bool ready() { return millis() - begun >= dur; }
+};
+
+// mozzi_midi の代役
+inline float mtof(float m) { return 440.0f * powf(2.0f, (m - 69.0f) / 12.0f); }
