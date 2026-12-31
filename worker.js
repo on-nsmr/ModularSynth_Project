@@ -3,7 +3,7 @@ import { runClang } from 'https://cdn.jsdelivr.net/npm/@yowasp/clang@22.0.0-git2
 const HEADERS = ['mozzi_pgmspace.h', 'Arduino.h', 'Mozzi.h', 'EventDelay.h', 'mozzi_midi.h', 'Oscil.h', 'mozzi_rand.h', 'SPI.h', 'Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'];
 const FONT = 'https://cdn.jsdelivr.net/gh/adafruit/Adafruit-GFX-Library@1.11.9/glcdfont.c';
 const FUNC = /^((?:static\s+)?(?:inline\s+)?(?:void|int|bool|byte|float|long|char|uint\d+_t|AudioOutput)\s+\w+\s*\([^;{)]*\))\s*\{/gm;
-const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' を読み込めません'); return r.text(); };
+const get = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(u + ' を読み込めません'); return r.text(); };
 let base;
 
 // Arduino と同じように関数の宣言を自動で足す

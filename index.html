@@ -47,6 +47,7 @@ input[type=checkbox]{accent-color:#ff5a1f}
  linear-gradient(135deg,#f2f2f2,#9c9ea0)}
 .module .sw button::before{content:"";position:absolute;width:5px;height:4px;left:-6px;top:4px;background:#c4c6c8;box-shadow:0 18px #c4c6c8,37px 0 #c4c6c8,37px 18px #c4c6c8}
 .module .sw button.on{background:radial-gradient(circle,#ff5a1f 0 8px,#000 9px,#777 10px,#0000 11px),linear-gradient(135deg,#f2f2f2,#9c9ea0)}
+.module .sw button{overflow:visible}.module .sw button::after{box-sizing:border-box;left:50%;top:37px;transform:translateX(-50%);width:58px;text-align:center;white-space:nowrap;line-height:11px;background:none}
 </style>
 <div id="panel"><button id="run">保存して実行 (Ctrl/⌘+S)</button><div class="files"><button id="download">.ino をダウンロード</button><button id="open">ファイルを開く</button><button id="reset">サンプルに戻す</button><input type="file" id="file" accept=".ino,.cpp,.txt" hidden></div><div class="module"><i style="left:19px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:19px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:9px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:167px;top:731px;width:50px;height:20px;background:#fff;border-radius:10px"></i><i style="left:0px;top:60px;width:235px;height:354px;background:#14171d;border:1px solid #666"></i><i style="left:30px;top:80px;width:105px;height:122px;background:#333;border-radius:10px"></i><i style="left:55px;top:60px;width:54px;height:52px;background:#bbb;border-radius:6px"></i><i style="left:45px;top:120px;width:76px;height:64px;background:#fff"></i><i style="left:13px;top:223px;width:150px;height:151px;background:#00108f"></i><i style="left:13px;top:248px;width:150px;height:101px;background:#333"></i><i style="left:35px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><i style="left:153px;top:647px;width:47px;height:47px;background:#111;border:13px solid #ccc;border-radius:50%"></i><canvas width="128" height="64" style="left:18px;top:263px;width:140px;height:70px;"></canvas><div class="sw"></div><div id="knobs"></div></div>
 <label><input type="checkbox" id="latch"> FN を押したままにする</label>
@@ -57,7 +58,7 @@ input[type=checkbox]{accent-color:#ff5a1f}
 const $=s=>document.querySelector(s), log=t=>$('#log').textContent=t;
 const ctx2d=$('canvas').getContext('2d');
 let editor,sim,audio,node,busy=false;
-const worker=new Worker('worker.js',{type:'module'}), KEY='drumsim-code';
+const worker=new Worker('worker.js?v='+Date.now(),{type:'module'}), KEY='drumsim-code';
 const sample=()=>fetch('drum_proto.ino').then(r=>r.text());
 const save=()=>{try{localStorage.setItem(KEY,editor.getValue())}catch{}};
 const compile=code=>new Promise((ok,ng)=>{worker.onmessage=e=>ok(e.data);worker.onerror=()=>ng('コンパイラを読み込めません。ネット接続を確認して再読み込みしてください。');worker.postMessage(code)});
