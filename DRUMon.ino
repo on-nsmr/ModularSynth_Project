@@ -1,9 +1,7 @@
 /*
-DRUMon.ino
+drum_proto.ino
 esp32c3 mozzi drum machine (Kick / Snare / HiHat / Rimshot)
-author: Yasuki Nishimura
-date: 2026.11.1
-update: 2026.11.1
+base: synth_proto.ino by Yasuki Nishimura
 
 [ボタン]
  D7  VOICE  : 設定対象の音色を切り替え (KICK > SNARE > HAT > RIM)
@@ -27,34 +25,29 @@ update: 2026.11.1
 #define MOZZI_AUDIO_MODE MOZZI_OUTPUT_PWM  // output mode setting
 #define MOZZI_AUDIO_PIN_1 D6               // output pin setting
 #define CONTROL_RATE 256                   // ドラムはタイミングが大事なので高めに(シンセは128)
-//AUDIO_RATEのデフォルトは 16384 Hz または 32768 Hz
 
 
 ///// libraries /////
 #include <Mozzi.h>
 #include <Oscil.h>
-#include <tables/sin2048_int8.h>
+#include <tables/sin2048_int8.h>  // Mozzi標準のサイン波(ファイル追加不要)
 #include <mozzi_rand.h>
 
-#include <SPI.h>  //for Display
-#include <Wire.h>  //for Display
-#include <Adafruit_GFX.h>  //for Display
-#include <Adafruit_SSD1306.h>  //for Display
+#include <SPI.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 
 ///// Pin Settings /////
-//Volume Knob = アナログ回路で実装
 const int TempoPin = A0;  // Tempo / (FN) Shuffle
 const int DrivePin = A1;  // Drive / (FN) Pitch
 const int RandPin = A2;   // Random trigger / fill-in
-//const int RangePin = D3;  // Range Setting Knob
-//Display SDA = D4
-//Display SCL = D5
-const int OutPin = D6;  // Output pin
-const int VoicePin = D7;  // Setting Target Change Button
-//const int NotePin = D8;  // Note Setting Button
-const int PatternPin = D9;  // Pattern Setting Button
-const int FnPin = D10;  // Function Button
+const int OutPin = D6;
+const int VoicePin = D7;
+const int PatternPin = D8;
+const int DensityPin = D9;
+const int FnPin = D10;
 
 
 ///// Voices /////
@@ -64,15 +57,15 @@ const char* voiceNames[] = {"KICK", "SNARE", "HAT", "RIM"};
 const char voiceChars[] = {'K', 'S', 'H', 'R'};
 
 
-///// Note Pattern (16step) /////
-const byte STEPS_PER_BAR = 16;  // 1小節のステップ数
-const byte NUM_PAT = 8;  // 各パートのパターン数
+///// Pattern (16ステップ, 左端=1拍目の頭) /////
+const byte STEPS_PER_BAR = 16;
+const byte NUM_PAT = 8;
 const uint16_t patterns[VOICE_COUNT][NUM_PAT] = {
   // KICK
-  { 0b1000000010000000, 0b1000100010001000, 0b1000000000100000, 0b1001001010010010,
+  { 0b1000100010001000, 0b1000000010000000, 0b1000001010000010, 0b1001001010010010,
     0b1000000110100000, 0b1010000010100000, 0b1000100000101000, 0b1000101010001010 },
   // SNARE
-  { 0b0000100000001000, 0b0000100000001001, 0b0000100000001000, 0b0000100000101000,
+  { 0b0000100000001000, 0b0000000000001000, 0b0000100000001001, 0b0000100000101000,
     0b0000100100001010, 0b0000100000001100, 0b0001000001001000, 0b0000101000001000 },
   // HAT
   { 0b1010101010101010, 0b1111111111111111, 0b0010001000100010, 0b1011101110111011,
@@ -83,54 +76,54 @@ const uint16_t patterns[VOICE_COUNT][NUM_PAT] = {
 };
 
 // 発音頻度: パターン上のヒットが実際に鳴る確率(%)
-//const byte DENS_LEVELS = 5;
-//const byte densPct[DENS_LEVELS] = {100, 80, 60, 40, 20};
+const byte DENS_LEVELS = 5;
+const byte densPct[DENS_LEVELS] = {100, 80, 60, 40, 20};
 
 // ランダム: パターン外ステップに足されるトリガー確率の最大値(%) / フィル時の最大加算(%)
 const byte extraW[VOICE_COUNT] = {30, 45, 70, 60};
 const byte fillW[VOICE_COUNT] = {40, 90, 20, 50};
 
 
-///// set genaeral variables /////
+///// 状態 /////
 byte selVoice = 0;
 byte patIdx[VOICE_COUNT] = {0, 0, 0, 0};
-//byte densLevel[VOICE_COUNT] = {0, 0, 0, 0};
+byte densLevel[VOICE_COUNT] = {0, 0, 0, 0};
 bool muted[VOICE_COUNT] = {false, false, false, false};
 int driveVal[VOICE_COUNT] = {0, 0, 0, 0};            // 0〜1023
 int pitchVal[VOICE_COUNT] = {512, 512, 512, 512};    // 0〜1023
-int tempo_value = 512;
-int shuffle_value = 0;
-int rand_value = 0;
+int tempoVal = 512;
+int shuffleVal = 0;
+int randVal = 0;
 
 // ノブのピックアップ(追いつくまで値を変えない)
 bool tempoLocked = false, shuffleLocked = true, driveLocked = true, pitchLocked = true;
 const int PICKUP = 40;
 
-const int bpm_min = 30;
-const int bpm_max = 180;
+const int BPM_MIN = 60;
+const int BPM_MAX = 200;
 
-byte currentStep = 0;  // 現在のステップ位置（0〜15）
+byte currentStep = 0;
 byte lastStep = 0;     // 表示用: 直前に鳴らしたステップ
 byte barCount = 0;     // 0〜3 (4小節で1周、4小節目をフィル小節にする)
-uint32_t nextStepUs = 0;  // 次のステップの時刻
-int currentBpm = 120;
+uint32_t nextStepUs = 0;
+int curBpm = 120;
 
 
-///// Button Settings /////
+///// ボタン /////
 struct Btn {
-  byte pin;        // 接続ピン番号
+  byte pin;
   bool state;      // true = 押されている
   byte cnt;
   bool pressed;    // このtickで押された
   bool released;   // このtickで離された
-  uint32_t downAt; // 押された時刻(ms)
+  uint32_t downAt;
 };
 Btn btnVoice = {VoicePin, false, 0, false, false, 0};
 Btn btnPat = {PatternPin, false, 0, false, false, 0};
-//Btn btnDens = {NotePin, false, 0, false, false, 0};
+Btn btnDens = {DensityPin, false, 0, false, false, 0};
 Btn btnFn = {FnPin, false, 0, false, false, 0};
-bool patLongDone = false;  //長押し判定
-const uint32_t LONG_PRESS_MS = 600;  //長押し閾値
+bool patLongDone = false;
+const uint32_t LONG_PRESS_MS = 600;
 
 void btnUpdate(Btn &b, uint32_t nowMs) {
   b.pressed = false;
@@ -173,45 +166,40 @@ int hatCoef = 100;
 int driveGain[VOICE_COUNT] = {16, 16, 16, 16};  // Q4 (16 = 等倍)
 
 
-///// set up and initialize the oled display /////
-#define SCREEN_WIDTH 128     // OLED display width, in pixels
-#define SCREEN_HEIGHT 64     // OLED display height, in pixels
-#define OLED_RESET -1        // Reset pin # (or -1 if sharing Arduino reset pin)
-#define SCREEN_ADDRESS 0x3C  ///< See datasheet for Address; 0x3D for 128x64, 0x3C for 128x32
+///// Display /////
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define SCREEN_ADDRESS 0x3C
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 unsigned int displayCounter = 0;
-const unsigned int DISPLAY_UPDATE_INTERVAL = 64;  // 256Hz / 64 = 4回/秒 更新
-
+const unsigned int DISPLAY_UPDATE_INTERVAL = 32;  // 256Hz / 32 = 8回/秒
 
 
 void setup() {
   Serial.begin(115200);
-  // pin mode settings
   pinMode(OutPin, OUTPUT);
   pinMode(VoicePin, INPUT_PULLUP);
   pinMode(PatternPin, INPUT_PULLUP);
-  //pinMode(NotePin, INPUT_PULLUP);
+  pinMode(DensityPin, INPUT_PULLUP);
   pinMode(FnPin, INPUT_PULLUP);
 
-  // Mozzi settings
-  randSeed();
-  tempo_value = mozziAnalogRead<10>(TempoPin);  // 起動時はテンポだけノブの位置をそのまま採用
-  startMozzi(CONTROL_RATE);
-  nextStepUs = mozziMicros() + 100000;
-
-  //initial display
   display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS);
   Wire.setClock(400000);  // 描画時間を短くしてオーディオへの影響を減らす
   InitialDisplay();
+
+  randSeed();
+  tempoVal = mozziAnalogRead<10>(TempoPin);  // 起動時はテンポだけノブの位置をそのまま採用
+  startMozzi(CONTROL_RATE);
+  nextStepUs = mozziMicros() + 100000;
 }
 
 
 void updateControl() {
   uint32_t nowMs = millis();
-  // read digital inputs
   btnUpdate(btnVoice, nowMs);
   btnUpdate(btnPat, nowMs);
-  //btnUpdate(btnDens, nowMs);
+  btnUpdate(btnDens, nowMs);
   btnUpdate(btnFn, nowMs);
   bool fn = btnFn.state;
 
@@ -233,27 +221,27 @@ void updateControl() {
     patIdx[selVoice] = (patIdx[selVoice] + 1) % NUM_PAT;
   }
 
-  //if (btnDens.pressed) {
-    //densLevel[selVoice] = (densLevel[selVoice] + 1) % DENS_LEVELS;
-  //}
+  if (btnDens.pressed) {
+    densLevel[selVoice] = (densLevel[selVoice] + 1) % DENS_LEVELS;
+  }
 
   // --- ノブ処理 ---
   int a0 = mozziAnalogRead<10>(TempoPin);
   int a1 = mozziAnalogRead<10>(DrivePin);
   int a2 = mozziAnalogRead<10>(RandPin);
 
-  if (!fn) knobPickup(a0, tempo_value, tempoLocked);
-  else knobPickup(a0, shuffle_value, shuffleLocked);
+  if (!fn) knobPickup(a0, tempoVal, tempoLocked);
+  else knobPickup(a0, shuffleVal, shuffleLocked);
 
   if (!fn) knobPickup(a1, driveVal[selVoice], driveLocked);
   else knobPickup(a1, pitchVal[selVoice], pitchLocked);
 
-  rand_value = a2;
+  randVal = a2;
 
   // --- 値の反映 ---
-  currentBpm = map(tempo_value, 0, 1023, bpm_min, bpm_max);
-  uint32_t base16 = 15000000UL / currentBpm;               // 16分音符1つ分(us)
-  byte swing = (shuffle_value * 33L) / 1023;              // 0〜33 (%)
+  curBpm = map(tempoVal, 0, 1023, BPM_MIN, BPM_MAX);
+  uint32_t base16 = 15000000UL / curBpm;               // 16分音符1つ分(us)
+  byte swing = (shuffleVal * 33L) / 1023;              // 0〜33 (%)
 
   for (byte v = 0; v < VOICE_COUNT; v++) {
     driveGain[v] = 16 + ((driveVal[v] * 240L) >> 10);  // 1倍〜16倍
@@ -393,7 +381,7 @@ void triggerVoice(byte v) {
 // 1ステップ分の発音判定
 void playStep() {
   // ランダムノブ: 30以下は完全OFF、それ以降を0〜100に
-  int R = (rand_value < 30) ? 0 : ((rand_value - 30) * 100 / 993);
+  int R = (randVal < 30) ? 0 : ((randVal - 30) * 100 / 993);
   bool lastBar = (barCount == 3);
   byte fillStart = lastBar ? 8 : 12;                 // 4小節目は後半丸ごと、他は最後の1拍だけ
   int fillAmt = (R > 50) ? (R - 50) * 2 : 0;         // 半分より右でフィルイン
@@ -427,7 +415,7 @@ void InitialDisplay() {
   display.setCursor(36, 14);
   display.print("Module_02");
   display.setCursor(45, 28);
-  display.print("DRUMon");
+  display.print("DRUM");
   display.setCursor(15, 48);
   display.print("Yasuki Nishimura");
   display.display();
@@ -444,11 +432,11 @@ void DisplayValue(bool fn) {
   // 1行目: bpm / shuffle / random (FN押下中は右上に表示)
   display.setCursor(0, 0);
   display.print("bpm");
-  display.print(currentBpm);
+  display.print(curBpm);
   display.print(" sh");
-  display.print(shuffle_value * 100 / 1023);
+  display.print(shuffleVal * 100 / 1023);
   display.print(" rn");
-  display.print(rand_value * 100 / 1023);
+  display.print(randVal * 100 / 1023);
   if (fn) {
     display.fillRect(106, 0, 22, 8, WHITE);
     display.setTextColor(BLACK);
