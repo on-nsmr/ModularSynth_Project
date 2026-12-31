@@ -7,14 +7,15 @@ const get = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r
 let base;
 
 // Arduino と同じように関数の宣言を自動で足す
-function withPrototypes(code) {
+function withPrototypes(code, name) {
   const found = [...code.matchAll(FUNC)];
   if (!found.length) return code;
   const at = found[0].index, line = code.slice(0, at).split('\n').length;
-  return code.slice(0, at) + found.map(m => m[1] + ';\n').join('') + `#line ${line} "drum_proto.ino"\n` + code.slice(at);
+  return code.slice(0, at) + found.map(m => m[1] + ';\n').join('') + `#line ${line} "${name}"\n` + code.slice(at);
 }
 
-onmessage = async ({ data: code }) => {
+onmessage = async ({ data: { code, name } }) => {
+  name = name.replace(/["\\\r\n]/g, '_');
   let log = '';
   const text = new TextDecoder();
   const out = b => { if (b) log += text.decode(b, { stream: true }); };
@@ -34,8 +35,8 @@ onmessage = async ({ data: code }) => {
       if (!r.ok) throw new Error(name + ' がありません。index.html と同じフォルダにアップロードしてください。');
       local[name] = await r.text();
     }
-    const src = `#include "sim.h"\n#line 1 "drum_proto.ino"\n${withPrototypes(code)}\n#include "runtime.h"\n`;
-    const files = await runClang(['clang++', '--target=wasm32-wasip1', '-O2', '-fno-exceptions',
+    const src = `#include "sim.h"\n#line 1 "${name}"\n${withPrototypes(code, name)}\n#include "runtime.h"\n`;
+    const files = await runClang(['clang++', '--target=wasm32-wasip1', '-O2', '-fno-exceptions', '-Wno-c++11-narrowing',
       '-mexec-model=reactor', '-I.', 'sketch.cpp', '-o', 'sim.wasm'],
       { ...base, ...local, 'sketch.cpp': src }, { stdout: out, stderr: out });
     postMessage({ wasm: files['sim.wasm'], log });
