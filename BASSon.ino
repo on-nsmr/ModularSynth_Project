@@ -4,7 +4,7 @@ esp32c3 mozzi bass drone synth
 base: synth_proto.ino by Yasuki Nishimura
 
 [Knobs]
-A0 : Tempo (BPM) / 手動モード時はグライド時間
+A0 : AUTO -> Tempo (BPM) / MANUAL -> グライド時間 (設定値はAUTOでも保持)
 A1 : Drive
 A2 : Root note (C1〜B2)
 
@@ -97,13 +97,14 @@ Oscil <WTABLE_DIM, MOZZI_AUDIO_RATE> oscMain(STREAM_DATA);  // メイン
 Oscil <WTABLE_DIM, MOZZI_AUDIO_RATE> oscSub(STREAM_DATA);   // 1オクターブ下(常にSin)
 Oscil <WTABLE_DIM, MOZZI_AUDIO_RATE> oscDetune(STREAM_DATA); // わずかにデチューン(厚み)
 
-const float DETUNE_RATIO = 1.004f;
+const float DETUNE_RATIO = 1.0002f;
 
 ///// Pitch state /////
 byte rootNote = 30;
 byte targetDegree = 0;   // スケール内の音の番号
 byte targetOctave = 0;
 float noteSmooth = 30.0f;  // グライド用の現在ノート(MIDI番号, 小数)
+int glideMs = 150;         // グライド時間(ms)。MANUALで設定した値をAUTOでも保持
 
 ///// Drive (audio側で使う) /////
 volatile int driveGain = 256;  // 256 = x1.0
@@ -191,11 +192,9 @@ void updateControl() {
   lastChangeButtonState = change_value;
 
   // ---- グライド時間 ----
-  int glideMs;
-  if (currentMode == MODE_AUTO) {
-    glideMs = beatTime / 4;  // テンポに追従
-  } else {
-    glideMs = map(tempo_value, 0, 1023, 5, 1000);  // MANUALではノブでグライド時間
+  // MANUALモードのときだけノブで更新し、その値をAUTOでも使い続ける
+  if (currentMode == MODE_MANUAL) {
+    glideMs = map(tempo_value, 0, 1023, 5, 1000);
   }
   float glideTicks = glideMs * CONTROL_RATE / 1000.0f;
   float coef = 1.0f / (glideTicks + 1.0f);
